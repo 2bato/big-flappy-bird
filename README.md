@@ -1,41 +1,22 @@
-# Flappy Bird Lateral Raises
+# Big Flappy Bird
 
-Control Flappy Bird by doing lateral raises in front of your webcam!
+Play Flappy Bird with lateral raises.
 
-![Python](https://img.shields.io/badge/Python-3.12+-blue)
-![Pygame](https://img.shields.io/badge/Pygame-CE-green)
-![MediaPipe](https://img.shields.io/badge/MediaPipe-Pose-orange)
+## Run it
 
-## How It Works
+Python 3.14 and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
-Uses MediaPipe pose detection to track your arms. When you raise either arm (lateral raise), the bird flaps
-
-## Setup
-
-```bash
-# Clone the repo
-git clone https://github.com/yourusername/big-flappy-bird.git
+```sh
+git clone https://github.com/2bato/big-flappy-bird.git
 cd big-flappy-bird
-
-# Install dependencies with uv
-uv sync
-
-# Run the game
-uv run python flappy.py
+uv sync --locked
+uv run flappy.py
 ```
 
-## Controls
+Raise either arm to flap. Lower both arms between reps. **Space** works too, and **Esc** quits.
 
-- **Lateral Raise** - Raise either arm to flap
-- **ESC** - Quit
+MediaPipe compares wrist and shoulder height. Pygame draws the game and the webcam preview. The pose model downloads on the first camera run, and all frame processing happens locally.
 
-## Requirements
+Use `--keyboard` to skip the webcam or `--camera 1` to pick a different one.
 
-- Python 3.12+
-- Webcam
-- [uv](https://github.com/astral-sh/uv) or pip
-
-## Credits
-
-- Sprites from [samuelcust/flappy-bird-assets](https://github.com/samuelcust/flappy-bird-assets)
-- Pose detection by [MediaPipe](https://mediapipe.dev/)
+Sprites from [samuelcust/flappy-bird-assets](https://github.com/samuelcust/flappy-bird-assets).

@@ -1,12 +1,19 @@
 """Flappy Bird controlled by lateral raises via webcam pose detection."""
 
-import cv2
-import pygame
-import random
-import numpy as np
+import argparse
 import os
+import random
+import sys
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
+from shutil import copyfileobj
+from tempfile import TemporaryDirectory
+from urllib.request import urlopen
+
+import cv2
+import numpy as np
+import pygame
 
 WINDOW_WIDTH = 1400
 WINDOW_HEIGHT = 700
@@ -119,16 +126,21 @@ class PoseDetector:
     def __init__(self):
         from mediapipe.tasks import python as mp_python
         from mediapipe.tasks.python import vision
-        import urllib.request
-        
-        model_path = "pose_landmarker_lite.task"
-        if not os.path.exists(model_path):
-            print("Downloading pose model...")
-            url = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task"
-            urllib.request.urlretrieve(url, model_path)
-            print("Model downloaded!")
-        
-        base_options = mp_python.BaseOptions(model_asset_path=model_path)
+
+        model_path = Path("pose_landmarker_lite.task")
+        if not model_path.is_file():
+            print("Downloading the MediaPipe pose model...")
+            url = (
+                "https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
+                "pose_landmarker_lite/float16/1/pose_landmarker_lite.task"
+            )
+            with TemporaryDirectory(dir=model_path.parent) as directory:
+                download_path = Path(directory) / model_path.name
+                with urlopen(url, timeout=30) as response, download_path.open("wb") as output:
+                    copyfileobj(response, output)
+                download_path.replace(model_path)
+
+        base_options = mp_python.BaseOptions(model_asset_path=str(model_path))
         options = vision.PoseLandmarkerOptions(
             base_options=base_options,
             running_mode=vision.RunningMode.VIDEO,
@@ -199,7 +211,7 @@ class PoseDetector:
 
 
 class Game:
-    def __init__(self):
+    def __init__(self, camera, pose_detector):
         pygame.init()
         pygame.display.set_caption("Flappy Bird - Lateral Raise Control")
         
@@ -208,10 +220,8 @@ class Game:
         self.font = pygame.font.Font(None, 36)
         self.assets = Assets()
 
-        self.cap = cv2.VideoCapture(0)
-        self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-        self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-        self.pose_detector = PoseDetector()
+        self.cap = camera
+        self.pose_detector = pose_detector
         self.state = GameState.MENU
         self.bird = Bird()
         self.pipes = []
@@ -346,7 +356,10 @@ class Game:
                     elif event.key == pygame.K_ESCAPE:
                         running = False
             
-            ret, frame = self.cap.read()
+            if not running:
+                break
+
+            ret, frame = self.cap.read() if self.cap is not None else (False, None)
             if ret:
                 frame = self.pose_detector.detect(frame)
                 if self.pose_detector.should_flap():
@@ -363,17 +376,54 @@ class Game:
             else:
                 pygame.draw.rect(self.screen, (30, 30, 50), 
                                (GAME_WIDTH, 0, CAM_WIDTH, WINDOW_HEIGHT))
-                no_cam = self.font.render("Camera not found", True, (255, 100, 100))
+                message = "Keyboard mode: press Space to play or flap"
+                if self.cap is not None:
+                    message = "No camera frame: press Space to play or flap"
+                no_cam = self.font.render(message, True, (255, 255, 255))
                 self.screen.blit(no_cam, (GAME_WIDTH + CAM_WIDTH // 2 - no_cam.get_width() // 2,
                                          WINDOW_HEIGHT // 2))
             
             pygame.display.flip()
             self.clock.tick(60)
-        
-        self.cap.release()
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Play using lateral raises or a keyboard.")
+    input_options = parser.add_mutually_exclusive_group()
+    input_options.add_argument("--camera", type=int, default=0, help="Camera index (default: 0)")
+    input_options.add_argument("--keyboard", action="store_true", help="Play without a camera")
+    args = parser.parse_args()
+
+    camera = None
+    pose_detector = None
+    try:
+        if not args.keyboard:
+            camera = cv2.VideoCapture(args.camera)
+            if camera.isOpened():
+                camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+                camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+                try:
+                    pose_detector = PoseDetector()
+                except (ImportError, OSError, RuntimeError, ValueError) as error:
+                    print(
+                        f"Could not start pose tracking: {error}. Using keyboard mode.",
+                        file=sys.stderr,
+                    )
+            else:
+                print(f"Could not open camera {args.camera}. Using keyboard mode.", file=sys.stderr)
+
+            if pose_detector is None:
+                camera.release()
+                camera = None
+
+        Game(camera, pose_detector).run()
+    finally:
+        if camera is not None:
+            camera.release()
+        if pose_detector is not None:
+            pose_detector.landmarker.close()
         pygame.quit()
 
 
 if __name__ == "__main__":
-    game = Game()
-    game.run()
+    main()

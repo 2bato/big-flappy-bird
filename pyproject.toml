@@ -1,12 +1,14 @@
 [project]
 name = "big-flappy-bird"
 version = "0.1.0"
-description = "Add your description here"
+description = "A webcam-controlled game you play by doing lateral raises"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
     "mediapipe>=0.10.32",
     "numpy>=2.4.2",
-    "opencv-python-headless>=4.13.0.90",
+    # OpenCV 4.13+ bundles SDL on macOS and conflicts with Pygame.
+    "opencv-contrib-python==4.11.0.86; sys_platform == 'darwin'",
+    "opencv-contrib-python>=4.13.0.90,<5; sys_platform != 'darwin'",
     "pygame-ce>=2.5.6",
 ]
